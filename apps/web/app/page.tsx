@@ -41,6 +41,12 @@ export default function Home() {
                   View Talent
                 </Link>
                 <Link
+                  href="/talent/create"
+                  className="inline-flex rounded-2xl px-4 py-2 bg-green-600 text-white hover:bg-green-700 transition-colors"
+                >
+                  Create Talent
+                </Link>
+                <Link
                   href="/lightboxes"
                   className="inline-flex rounded-2xl px-4 py-2 border border-neutral-300 hover:bg-neutral-100 transition-colors"
                 >

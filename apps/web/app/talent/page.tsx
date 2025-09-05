@@ -26,10 +26,23 @@ export default function TalentPage(){
     <RequireAuth>
       <main className="p-6 max-w-7xl mx-auto">
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold mb-2">Talent Directory</h1>
-          <p className="text-neutral-600">
-            {user ? `Welcome back, ${user.email}` : 'Browse and search talent profiles'}
-          </p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold mb-2">Talent Directory</h1>
+              <p className="text-neutral-600">
+                {user ? `Welcome back, ${user.email}` : 'Browse and search talent profiles'}
+              </p>
+            </div>
+            <Link
+              href="/talent/create"
+              className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+            >
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Create Talent
+            </Link>
+          </div>
         </div>
 
         <div className="mb-6">

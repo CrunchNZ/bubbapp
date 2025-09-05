@@ -1,7 +1,7 @@
 {
   "projects": {
-    "dev": "bubblegum-dev",
-    "stage": "bubblegum-stage",
-    "prod": "bubblegum-prod"
+    "dev": "bbgapp-dev",
+    "stage": "bbgapp-stage",
+    "prod": "bbgapp-prod"
   }
 }

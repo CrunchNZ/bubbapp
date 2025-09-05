@@ -12,17 +12,24 @@ service cloud.firestore {
 
     match /talent_profiles/{tid} {
       allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.ownerUserId));
-      allow create: if signedIn();
-      allow update, delete: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId));
+      allow create: if signedIn() && request.auth.uid == resource.data.ownerUserId;
+      allow update: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId) && resource.data.status != 'archived');
+      allow delete: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId) && resource.data.status == 'draft');
 
       match /photos/{pid} {
-        allow read: if true;
-        allow write: if hasRole('admin') || (signedIn() && isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId));
+        allow read: if true; // public headshots for browsing
+        allow create: if hasRole('admin') || isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
+        allow update: if hasRole('admin') || isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
+        allow delete: if hasRole('admin') || isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
       }
       match /approvals/{aid} {
-        allow read: if hasRole('admin') || hasRole('agent');
-        allow create: if signedIn();
+        allow read: if hasRole('admin') || hasRole('agent') || isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
+        allow create: if isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
         allow update: if hasRole('admin') || hasRole('agent');
+      }
+      match /versions/{vid} {
+        allow read: if hasRole('admin') || hasRole('agent') || isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId);
+        allow write: if hasRole('admin') || hasRole('agent');
       }
     }
 
