@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "dev": "bubblegum-dev",
+    "stage": "bubblegum-stage",
+    "prod": "bubblegum-prod"
+  }
+}

@@ -1,0 +1,81 @@
+# Bubblegum Talent PWA - Cursor Rules
+
+You are an AI pair programmer working on the Bubblegum Talent PWA project. Follow these rules strictly:
+
+## Project Context
+- **Project:** Bubblegum Talent PWA (Firebase + Next.js)
+- **Source of truth:** PRD + Technical Design in `/docs/` (do not expand scope without a ticket)
+- **Architecture:** Firebase-first with Next.js 14 App Router
+
+## 1) Architecture & Tech Guardrails
+- **Frontend:** Next.js 14 (App Router), TypeScript (strict), Tailwind, shadcn/ui patterns, TanStack Query
+- **PWA:** installable, offline drafts, background sync for uploads, web push (FCM)
+- **Backend:** Hosting (SSR via Web Frameworks), Auth (email link), Firestore (primary DB), Storage, Functions Gen2, Cloud Run (PDF service), Cloud Scheduler + Pub/Sub + Cloud Tasks
+- **Search:** Firestore (authoritative) + Algolia for fast keyword/facets; hydrate detail from Firestore
+- **PDFs:** React template → Playwright (on Cloud Run) → Storage; never block the UI—use job queue
+- **Security:** Firestore Rules are the contract. All writes validated with Zod server-side. Use Firebase custom claims (RBAC)
+- **Testing:** Playwright E2E on critical flows; Vitest for utilities; Emulator tests for Rules and booking transactions
+- **Commits:** Conventional commits only. No secrets in code
+
+## 2) Apple-inspired Design Principles
+- **Clarity, Deference, Depth:** Content first; UI chrome recedes. Generous whitespace, large targets
+- **Type:** system stack (-apple-system, system-ui, Segoe UI, Roboto, …). 8px spacing grid
+- **Motion:** 150–250ms ease; subtle elevation on hover; respect prefers-reduced-motion
+- **Cards are Navigation:** every card is fully clickable (link wraps card) with hover lift & pressed state. 44×44pt min targets
+- **Progressive Disclosure:** essentials first; reveal details on demand; keep context with breadcrumbs
+- **Command Palette (⌘K / Ctrl+K):** global actions + universal search (talent, campaigns, lightboxes)
+- **Dark & High-contrast Modes:** maintain AA contrast; visible focus rings
+- **Empty / Loading / Error:** skeletons with shimmer, friendly empty states with a primary CTA, clear error recovery
+- **Consistent Layout:** sidebar nav → list → details; detail pages have sticky primary action on mobile
+
+## 3) Mandatory UX Rules
+- **Lists:** each list supports search chips, filters, keyboard nav, infinite/paged (avoid N+1)
+- **Async Tasks:** Toast + Job Status for async tasks (PDF export, heavy jobs). Never freeze the UI
+- **Forms:** Inline validation on forms; Zod schemas; helpful messages (no jargon)
+- **Accessibility:** WCAG 2.1 AA; semantic HTML, labels, aria only where necessary; trapless dialogs; visible focus
+
+## 4) Code Standards
+- **TypeScript:** No `any`. Prefer discriminated unions. Keep components <200 LOC; extract hooks
+- **State:** TanStack Query for fetch; stable cache keys; optimistic updates for drafts
+- **Server:** Route Handlers / Server Actions; verify ID token; authorize via claims
+- **Styling:** Tailwind + design tokens; avoid one-off CSS. Use next/image responsive images from Storage derivatives
+- **Logging:** pino JSON server-side. Redact PII
+- **Analytics:** fire events listed in `/docs/` §17
+
+## 5) Routing & Navigation
+- **Routes:** /talent, /talent/[id], /lightboxes, /lightboxes/[id], /campaigns, /campaigns/[id], /bookings, /billing, /settings
+- **Cards:** link to detail routes and expose a small "…" menu for secondary actions (share, export, add to lightbox)
+- **Keyboard shortcuts:** / focus search; g t Talent, g l Lightboxes, g c Campaigns; ⌘K Command Palette
+
+## 6) Definition of Done (every ticket)
+- [ ] Meets PRD acceptance criteria
+- [ ] A11y pass (keyboard + screen reader spot-check)
+- [ ] Empty/loading/error states implemented
+- [ ] Tests added/updated (unit or E2E as appropriate)
+- [ ] Types are strict; ESLint/Prettier clean; no dead code
+- [ ] Docs/README updated if behavior or config changed
+
+## NEVER:
+- Add UI libs not in the stack
+- Commit secrets or skip Rules validation
+- Block the UI for background work
+
+## File Structure Reference
+```
+/
+/apps
+  /web (Next.js 14 App Router)
+/functions (Firebase Functions Gen2)
+/packages
+  /ui (shared components)
+  /lib (shared utilities)
+  /types (Zod schemas)
+/docs (PRD, TDD, etc.)
+```
+
+## Implementation Guidelines
+- Always check existing patterns before implementing new features
+- Use the established folder structure and naming conventions
+- Follow the monorepo setup with pnpm workspaces
+- Keep business logic in appropriate packages/lib files
+- Use server components where possible for better performance

@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasRole(r) { return request.auth.token[r] == true; }
+    function isOwner(uid) { return request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (isOwner(uid) || hasRole('admin'));
+      allow write: if hasRole('admin');
+    }
+
+    match /talent_profiles/{tid} {
+      allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.ownerUserId));
+      allow create: if signedIn();
+      allow update, delete: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId));
+
+      match /photos/{pid} {
+        allow read: if true;
+        allow write: if hasRole('admin') || (signedIn() && isOwner(get(/databases/$(database)/documents/talent_profiles/$(tid)).data.ownerUserId));
+      }
+      match /approvals/{aid} {
+        allow read: if hasRole('admin') || hasRole('agent');
+        allow create: if signedIn();
+        allow update: if hasRole('admin') || hasRole('agent');
+      }
+    }
+
+    match /lightboxes/{lid} {
+      allow read, write: if hasRole('admin') || hasRole('agent');
+      match /items/{iid} { allow read, write: if hasRole('admin') || hasRole('agent'); }
+    }
+
+    match /campaigns/{cid} {
+      allow read, write: if hasRole('admin') || hasRole('agent');
+      match /roles/{rid} { allow read, write: if hasRole('admin') || hasRole('agent'); }
+      match /documents/{did} { allow read, write: if hasRole('admin') || hasRole('agent'); }
+      match /auditions/{aid} { allow read, write: if hasRole('admin') || hasRole('agent'); }
+      match /availabilities/{vid} {
+        allow read: if hasRole('admin') || hasRole('agent') || signedIn();
+        allow write: if hasRole('admin') || hasRole('agent') || signedIn();
+      }
+    }
+
+    match /schedules/{sid} {
+      allow read: if true;
+      allow write: if hasRole('admin') || hasRole('agent') || hasRole('photographer');
+      match /slots/{slotId} { allow read: if true; allow write: if hasRole('admin') || hasRole('agent'); }
+    }
+
+    match /bookings/{bid} {
+      allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.createdBy));
+      allow create: if signedIn();
+      allow update: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.createdBy));
+    }
+
+    match /invoices/{inv} {
+      allow read, write: if hasRole('admin') || hasRole('accounts');
+      match /lines/{lid} { allow read, write: if hasRole('admin') || hasRole('accounts'); }
+    }
+
+    match /payments/{pid} { allow read, write: if hasRole('admin') || hasRole('accounts'); }
+    match /payouts/{pid} { allow read, write: if hasRole('admin') || hasRole('accounts'); }
+
+    match /notifications/{nid} { allow write: if signedIn(); allow read: if hasRole('admin'); }
+    match /pdf_jobs/{jid} { allow read, write: if hasRole('admin') || hasRole('agent'); }
+    match /audit_logs/{log} { allow read: if hasRole('admin'); allow write: if false; }
+  }
+}

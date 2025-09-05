@@ -1,0 +1,29 @@
+{
+  "name": "bubblegum-monorepo",
+  "private": true,
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "dev:web": "pnpm --filter @bubblegum/web dev",
+    "build:web": "pnpm --filter @bubblegum/web build",
+    "dev:functions": "pnpm --filter @bubblegum/functions dev",
+    "dev:pdf": "pnpm --filter @bubblegum/pdf-service dev",
+    "dev:emulators": "firebase emulators:start --import ./.emulator-data --export-on-exit",
+    "deploy": "firebase deploy"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0",
+    "husky": "^9.0.0",
+    "lint-staged": "^15.0.0",
+    "@commitlint/cli": "^18.0.0",
+    "@commitlint/config-conventional": "^18.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,json,md,css}": [
+      "prettier --write"
+    ]
+  }
+}
