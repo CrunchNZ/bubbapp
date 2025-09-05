@@ -1,7 +1,6 @@
 import { onCall } from 'firebase-functions/v2/https'
 import { getFirestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { talentProfileSchema } from '../../packages/lib/src/talent'
 
 const db = getFirestore()
 
@@ -19,10 +18,11 @@ export const approveTalent = onCall(
     }
 
     try {
-      const { talentId, approvalId, notes } = z.object({
+      const { talentId, approvalId, notes, reviewFieldNotes } = z.object({
         talentId: z.string(),
         approvalId: z.string(),
         notes: z.string().optional(),
+        reviewFieldNotes: z.record(z.string()).optional(),
       }).parse(request.data)
 
       const batch = db.batch()
@@ -38,6 +38,7 @@ export const approveTalent = onCall(
         status: 'approved',
         reviewedBy: request.auth.uid,
         reviewNotes: notes,
+        reviewFieldNotes: reviewFieldNotes || {},
         reviewedAt: new Date(),
       })
 
@@ -64,6 +65,7 @@ export const approveTalent = onCall(
           data: talentDoc.data(),
           approvedBy: request.auth.uid,
           approvedAt: new Date(),
+          reviewFieldNotes: reviewFieldNotes || {},
         })
 
         // Update version number
@@ -107,10 +109,11 @@ export const rejectTalent = onCall(
     }
 
     try {
-      const { talentId, approvalId, notes } = z.object({
+      const { talentId, approvalId, notes, reviewFieldNotes } = z.object({
         talentId: z.string(),
         approvalId: z.string(),
         notes: z.string().min(1, 'Rejection notes are required'),
+        reviewFieldNotes: z.record(z.string()).optional(),
       }).parse(request.data)
 
       // Update approval request
@@ -123,6 +126,7 @@ export const rejectTalent = onCall(
           status: 'rejected',
           reviewedBy: request.auth.uid,
           reviewNotes: notes,
+          reviewFieldNotes: reviewFieldNotes || {},
           reviewedAt: new Date(),
         })
 

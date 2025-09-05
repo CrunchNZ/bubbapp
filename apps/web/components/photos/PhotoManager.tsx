@@ -92,9 +92,13 @@ export function PhotoManager({
   const handleReorder = async (photoIds: string[]) => {
     try {
       await PhotoService.reorderPhotos(talentId, photoIds, userId)
-      // For now, just update local state
-      // In a real implementation, you might want to persist order
-      console.log('Photos reordered:', photoIds)
+      // Update local state order to match
+      setPhotos(prev => {
+        const byId = new Map(prev.map(p => [p.id, p]))
+        const reordered = photoIds.map(id => byId.get(id)!).filter(Boolean)
+        onPhotosChange?.(reordered as Photo[])
+        return reordered as Photo[]
+      })
     } catch (error) {
       console.error('Failed to reorder photos:', error)
       setError('Failed to reorder photos')

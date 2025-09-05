@@ -4,7 +4,7 @@
 **Prepared by:** ChatGPT (assistant)  
 **Date:** 5 Sep 2025 (Pacific/Auckland)  
 **Document type:** Product Requirements (for build in Cursor)  
-**Status:** Draft for review → sign‑off
+**Status:** In progress (updated)
 
 ---
 
@@ -238,6 +238,151 @@ Scenario: Invoice, payment and payout
 5. Bookings → select slot → add family → confirm → reminders → photographer upload.
 6. Billing → draft invoice → send → record payment → payouts.
 
+---
+
+## 8) Current State (As‑Built Summary)
+
+- Auth & RBAC:
+  - Custom claims roles with Cloud Functions: set/get roles; default seeding on signup.
+  - Helper library in `packages/lib/src/rbac.ts` used by web app.
+- Firestore Rules: hardened collections for `talent_profiles/*`, `lightboxes/*`, `campaigns/*`, `schedules/*/slots`, `bookings`, `invoices/lines`, `notifications`, `pdf_jobs`, `audit_logs`.
+- Talent:
+  - Schema defined in `packages/lib/src/talent.ts` (zod). Approvals flow with functions `approveTalent`, `rejectTalent`, `bulkApproveTalents`.
+  - Photo triggers (created/updated/deleted) in Cloud Functions.
+- Lightboxes:
+  - Server function `getSharedLightbox` and client route `/l/[id]` for share view.
+  - PDF export job queue for one‑pager and contact sheet.
+- Campaigns:
+  - Basic CRUD via `apps/web/lib/campaign-service.ts`; roles subcollection; availability requests + response setter; campaign detail UI.
+- Bookings:
+  - Schedules collection and booking creation via callable `createBookingSecure` with capacity check per slot string; basic check‑in flag; admin guard in UI.
+- Notifications:
+  - Triggers on availability created and booking created to enqueue emails using the `mail` collection; recipients from `settings/notifications` doc arrays.
+- Billing:
+  - Invoice list and detail UI at `/billing` and `/billing/[id]`.
+  - Cloud Function to queue invoice PDF job; PDF generator supports invoice kind.
+
+Gaps discovered:
+- Invoice line items stored under `invoices/{id}/items` in web, but Rules + PDF expect `lines`. Results in writes being denied and PDF missing data.
+- Invoice PDF lacks branding, tax, custom fields, and numbering.
+- Bookings use free‑text `slot` field; no `schedules/{sid}/slots` docs generated; no “Today” view for photographers.
+- Campaigns: no activity log UI; no availability export; no linking to lightboxes.
+- Notifications: plain‑text emails; recipients not dynamic per campaign/schedule; no delivery log UI.
+
+---
+
+## 9) Implementation Plan (Next Steps)
+
+### Phase 1 — Settings & Schema Hygiene
+- Create `settings/billing` with: `companyName`, `logoPath`, `address` (multiline), `taxRate` (0..1), `nextInvoiceNumber` (int), `customFields` (map).
+- Align invoice subcollection name: `lines` (not `items`). Update web and functions accordingly. Migrate existing docs manually (low volume) or via one‑off script.
+
+### Phase 2 — Invoices Polish
+- Edit/remove line items in UI; recalc totals.
+- Branding + tax in PDF; render custom fields in header.
+- Sequential invoice numbering on first finalize; uniqueness enforced.
+
+### Phase 3 — Bookings
+- Generate slots from schedule rules into `schedules/{sid}/slots/*`.
+- Enforce booking selection from generated slots; capacity/atomic counters.
+- Photographer “Today” view with quick filters.
+
+### Phase 4 — Campaigns
+- Activity log view per campaign; server‑only writers; filterable list.
+- Availability export (CSV) with selected fields and filters.
+- Link availability records to lightboxes and surface in flows.
+
+### Phase 5 — Notifications
+- HTML templates and variables; storage in settings.
+- Dynamic recipients resolution: schedule → campaign → global.
+- Delivery logging UI with status filters.
+
+---
+
+## 10) Engineering Tickets (with file pointers & AC)
+
+1) Billing: Align invoice line items subcollection to `lines`
+- Files: `apps/web/lib/billing-service.ts`, `apps/web/app/billing/[id]/page.tsx`, `functions/src/pdf.ts`, `firestore.rules`
+- Changes:
+  - Replace reads/writes from `invoices/{id}/items` → `invoices/{id}/lines`.
+  - Ensure PDF generator reads `lines` and totals correctly.
+  - Verify Rules already allow `invoices/{inv}/lines/*` (present).
+- Acceptance:
+  - Can add a line item in UI; appears immediately; no permission errors.
+  - Exported invoice PDF includes all lines; subtotal/total match UI.
+
+2) Billing: Edit and delete invoice line items
+- Files: `apps/web/lib/billing-service.ts`, `apps/web/app/billing/[id]/page.tsx`
+- Changes:
+  - Add `updateInvoiceLine()` and `deleteInvoiceLine()` helpers.
+  - UI controls to edit qty/price and delete a line; recompute totals client‑side.
+- Acceptance:
+  - Editing qty/price updates totals; persisted in Firestore.
+  - Deleting a line removes it from UI and subsequent PDF exports.
+
+3) Billing: Branding, tax, and custom fields in Invoice PDF
+- Files: `functions/src/pdf.ts`, `settings/billing` doc
+- Changes:
+  - Read `settings/billing` for `companyName`, `logoPath`, `address`, `taxRate`, `customFields`.
+  - Compute and display `Subtotal`, `Tax`, `Total` in PDF; draw company header/footer; include logo if available.
+- Acceptance:
+  - PDF shows company name/logo/address; tax applied per settings; custom fields displayed.
+
+4) Billing: Sequential invoice numbering
+- Files: `functions/src/index.ts` (new callable), UI finalize action
+- Changes:
+  - Callable `allocateInvoiceNumber(invoiceId)` performs transaction: increments `settings/billing.nextInvoiceNumber`, sets `invoices/{id}.number` and `numberKey` (zero‑padded string) if unset.
+  - UI button “Finalize & Assign Number”; disabled once number exists.
+- Acceptance:
+  - First call assigns next number atomically; retries safe; duplicate prevention guaranteed.
+
+5) Bookings: Generate slots and enforce selection from grid
+- Files: `functions/src/booking.ts` (new callable `generateScheduleSlots`), `apps/web/lib/booking-service.ts`, UI grid page
+- Changes:
+  - Generate `{ start, end, date, capacity, reserved }` docs under `schedules/{sid}/slots/*` based on rules.
+  - Update booking to validate slot doc exists and capacity remains; increment reserved in transaction.
+- Acceptance:
+  - Grid shows generated slots; bookings only succeed for available slots; capacity decrements consistently.
+
+6) Bookings: Photographer “Today” view
+- Files: `apps/web/app/bookings/today/page.tsx` (new), `apps/web/lib/booking-service.ts`
+- Changes:
+  - List today’s slots and bookings with quick filters (location, campaign, status); role‑guard for photographers.
+- Acceptance:
+  - Photographer can see their day view; fast filtering; respects RBAC.
+
+7) Campaigns: Activity log view
+- Files: `functions/src/audit.ts` (server writer), `apps/web/app/campaigns/[id]/activity/page.tsx` (new)
+- Changes:
+  - Standardize audit entries in `/audit_logs` with `{ actorId, action, targetType, targetId, metadata, ts }`.
+  - UI tab to show logs for the campaign.
+- Acceptance:
+  - Actions appear in log with actor and timestamp; UI filters by action type.
+
+8) Campaigns: Availability export and lightbox linking
+- Files: `apps/web/app/campaigns/[id]/page.tsx`, `apps/web/lib/campaign-service.ts`
+- Changes:
+  - Export button to download CSV for `availabilities`; choose fields; respect filters.
+  - Add `lightboxId` to availability; UI selector to attach.
+- Acceptance:
+  - CSV downloads with correct rows/columns; lightbox linkage persisted and visible.
+
+9) Notifications: Templates, dynamic recipients, and delivery log UI
+- Files: `functions/src/notifications.ts`, `apps/web/app/notifications/page.tsx` (new), `settings/notifications`
+- Changes:
+  - Support HTML templates with variables; resolve recipients schedule → campaign → global.
+  - Persist delivery attempts with status/errors; UI to browse and filter.
+- Acceptance:
+  - Emails send with HTML; recipients vary by context; log shows success/failures with details.
+
+---
+
+## 11) Definition of Done (epic subset for this iteration)
+- All invoice CRUD operations work under current Rules (no denials).
+- Invoice PDF shows branding + tax; totals match UI.
+- Slot generation and booking enforcement validated with emulator tests.
+- Activity log view and availability export available in Campaigns.
+- Notification triggers upgraded to HTML + dynamic recipients; delivery log visible.
 *Wireframes will be defined in the Design Spec; this PRD focuses on behavior and outcomes.*
 
 ---

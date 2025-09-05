@@ -145,6 +145,32 @@ export class TalentService {
     }
   }
 
+  // Get talents where current user is a guardian
+  static async getTalentsByGuardian(guardianUserId: string): Promise<TalentProfile[]> {
+    try {
+      const q = query(
+        collection(db, TALENT_COLLECTION),
+        where('guardianUserId', '==', guardianUserId),
+        orderBy('updatedAt', 'desc')
+      )
+      const querySnapshot = await getDocs(q)
+      const talents: TalentProfile[] = []
+      querySnapshot.forEach((doc) => {
+        const data = doc.data()
+        talents.push(talentProfileSchema.parse({
+          ...data,
+          id: doc.id,
+          createdAt: data.createdAt?.toDate(),
+          updatedAt: data.updatedAt?.toDate(),
+        }))
+      })
+      return talents
+    } catch (error) {
+      console.error('Error getting talents by guardian:', error)
+      throw new Error('Failed to get linked talents')
+    }
+  }
+
   // Update a talent profile
   static async updateTalent(
     id: string,
@@ -166,7 +192,7 @@ export class TalentService {
         throw new Error('Unauthorized to update this profile')
       }
 
-      const updateData = {
+      const updateData: any = {
         ...updates,
         updatedAt: now,
       }
@@ -212,8 +238,8 @@ export class TalentService {
 
   // Search and filter talents
   static async searchTalents(
-    searchInput: TalentSearchInput
-  ): Promise<{ talents: TalentProfile[]; total: number; hasMore: boolean }> {
+    searchInput: TalentSearchInput & { cursor?: any }
+  ): Promise<{ talents: TalentProfile[]; total: number; hasMore: boolean; nextCursor?: any }> {
     try {
       let q = query(collection(db, TALENT_COLLECTION))
 
@@ -225,37 +251,65 @@ export class TalentService {
       if (searchInput.gender) {
         q = query(q, where('gender', '==', searchInput.gender))
       }
+      if ((searchInput as any).hairColor) {
+        q = query(q, where('hairColor', '==', (searchInput as any).hairColor))
+      }
+      if ((searchInput as any).eyeColor) {
+        q = query(q, where('eyeColor', '==', (searchInput as any).eyeColor))
+      }
+      if ((searchInput as any).minAge) {
+        q = query(q, where('ageYears', '>=', (searchInput as any).minAge))
+      }
+      if ((searchInput as any).maxAge) {
+        q = query(q, where('ageYears', '<=', (searchInput as any).maxAge))
+      }
+      if ((searchInput as any).minHeight) {
+        q = query(q, where('measurements.height', '>=', (searchInput as any).minHeight))
+      }
+      if ((searchInput as any).maxHeight) {
+        q = query(q, where('measurements.height', '<=', (searchInput as any).maxHeight))
+      }
+      if ((searchInput as any).accents && Array.isArray((searchInput as any).accents) && (searchInput as any).accents.length > 0) {
+        q = query(q, where('accents', 'array-contains-any', (searchInput as any).accents.slice(0, 10)))
+      }
+      if ((searchInput as any).skills && Array.isArray((searchInput as any).skills) && (searchInput as any).skills.length > 0) {
+        q = query(q, where('skills', 'array-contains-any', (searchInput as any).skills.slice(0, 10)))
+      }
 
       // Apply ordering and limits
       q = query(q, orderBy('updatedAt', 'desc'), limit(searchInput.limit + 1))
 
-      if (searchInput.offset > 0) {
-        // For pagination, we'd need to implement cursor-based pagination
-        // This is a simplified version
+      if ((searchInput as any).cursor) {
+        q = query(q, startAfter((searchInput as any).cursor))
       }
 
       const querySnapshot = await getDocs(q)
       const talents: TalentProfile[] = []
       let hasMore = false
 
-      querySnapshot.forEach((doc, index) => {
+      let lastDoc: any = null
+      let index = 0
+      for (const docSnap of querySnapshot.docs) {
         if (index < searchInput.limit) {
-          const data = doc.data()
+          const data = docSnap.data()
           talents.push(talentProfileSchema.parse({
             ...data,
-            id: doc.id,
+            id: docSnap.id,
             createdAt: data.createdAt?.toDate(),
             updatedAt: data.updatedAt?.toDate(),
           }))
         } else {
           hasMore = true
         }
-      })
+        lastDoc = docSnap
+        index++
+      }
 
       return {
         talents,
         total: talents.length, // In a real implementation, you'd use aggregation
         hasMore,
+        nextCursor: hasMore ? lastDoc : undefined,
       }
     } catch (error) {
       console.error('Error searching talents:', error)

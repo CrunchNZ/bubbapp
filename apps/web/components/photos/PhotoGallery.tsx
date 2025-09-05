@@ -67,13 +67,13 @@ export function PhotoGallery({
     setModeratingId(photoId)
     try {
       const moderateImage = httpsCallable(functions, 'moderateImage')
-      const result = await moderateImage({ photoId, talentId })
+      const result: any = await moderateImage({ photoId, talentId })
 
       // Update local photo data
       // This would trigger a re-render with updated moderation status
       window.location.reload() // Simple refresh for now
 
-      alert(`Photo ${result.data.status === 'approved' ? 'approved' : 'rejected'}: ${result.data.notes}`)
+      alert(`Photo ${result.data?.status === 'approved' ? 'approved' : 'rejected'}: ${result.data?.notes ?? ''}`)
     } catch (error) {
       console.error('Moderation failed:', error)
       alert('Failed to moderate photo. Please try again.')
@@ -83,7 +83,7 @@ export function PhotoGallery({
   }
 
   const handleReorder = (reorderedPhotos: Photo[]) => {
-    const photoIds = reorderedPhotos.map(photo => photo.id)
+    const photoIds = reorderedPhotos.map(photo => photo.id).filter(Boolean) as string[]
     onReorder?.(photoIds)
   }
 
@@ -216,7 +216,7 @@ export function PhotoGallery({
                   {/* Set Primary Button */}
                   {!photo.isPrimary && (
                     <button
-                      onClick={() => handleSetPrimary(photo.id)}
+                      onClick={() => photo.id && handleSetPrimary(photo.id)}
                       className="p-2 text-neutral-400 hover:text-yellow-500 transition-colors"
                       title="Set as primary photo"
                       aria-label="Set as primary photo"
@@ -240,7 +240,7 @@ export function PhotoGallery({
                   {/* Moderate Button (Admin/Agent only) */}
                   {canModerate && photo.moderation?.status === 'pending' && (
                     <button
-                      onClick={() => handleModerate(photo.id)}
+                      onClick={() => photo.id && handleModerate(photo.id)}
                       disabled={moderatingId === photo.id}
                       className="p-2 text-neutral-400 hover:text-blue-500 transition-colors disabled:opacity-50"
                       title="Moderate photo"
@@ -264,7 +264,7 @@ export function PhotoGallery({
 
                   {/* Delete Button */}
                   <button
-                    onClick={() => handleDelete(photo.id)}
+                    onClick={() => photo.id && handleDelete(photo.id)}
                     disabled={deletingId === photo.id}
                     className="p-2 text-neutral-400 hover:text-red-500 transition-colors disabled:opacity-50"
                     title="Delete photo"

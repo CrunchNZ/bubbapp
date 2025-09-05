@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -74,11 +74,12 @@ export default function LoginPage() {
   }
 
   // Check for email link on component mount
-  useState(() => {
+  // When redirected back via email link, completes sign-in
+  useEffect(() => {
     if (typeof window !== 'undefined') {
       handleEmailLinkSignIn()
     }
-  })
+  }, [])
 
   if (emailSent) {
     return (

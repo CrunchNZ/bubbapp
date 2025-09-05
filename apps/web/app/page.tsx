@@ -52,6 +52,14 @@ export default function Home() {
                 >
                   Lightboxes
                 </Link>
+                {claims?.admin && (
+                  <Link
+                    href="/admin/users"
+                    className="inline-flex rounded-2xl px-4 py-2 border border-neutral-300 hover:bg-neutral-100 transition-colors"
+                  >
+                    Admin · Roles
+                  </Link>
+                )}
               </div>
               <button
                 onClick={signOut}

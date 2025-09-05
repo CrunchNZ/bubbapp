@@ -58,6 +58,8 @@ export type Location = z.infer<typeof locationSchema>
 
 // Talent profile schema
 export const talentProfileSchema = z.object({
+  // Firestore doc id (app-level convenience)
+  id: z.string().optional(),
   // Basic info
   ownerUserId: z.string().min(1, 'Owner user ID is required'),
   slug: z.string().min(1, 'Slug is required'),
@@ -88,6 +90,9 @@ export const talentProfileSchema = z.object({
   // Status and metadata
   status: z.enum(['draft', 'pending_review', 'approved', 'archived']),
   primaryPhotoId: z.string().optional(),
+  primaryPhotoPath: z.string().optional(),
+  // Derived
+  ageYears: z.number().optional(),
 
   // Guardian info (for minors)
   guardianUserId: z.string().optional(),
@@ -120,10 +125,13 @@ export type ApprovalRequest = z.infer<typeof approvalRequestSchema>
 
 // Photo schema
 export const photoSchema = z.object({
+  // Firestore doc id (app-level convenience)
+  id: z.string().optional(),
   talentId: z.string().min(1, 'Talent ID is required'),
   path: z.string().min(1, 'Path is required'),
   kind: z.enum(['headshot', 'portfolio', 'other']),
   isPrimary: z.boolean(),
+  order: z.number().optional(),
   aiTags: z.array(z.string()).optional(),
   moderation: z.object({
     status: z.enum(['pending', 'approved', 'rejected']),

@@ -1,12 +1,5 @@
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL,
-  deleteObject,
-  UploadTask,
-  UploadTaskSnapshot,
-} from 'firebase/storage'
-import { addDoc, updateDoc, doc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { ref, uploadBytesResumable, getDownloadURL, deleteObject, UploadTaskSnapshot } from 'firebase/storage'
+import { addDoc, updateDoc, doc, deleteDoc, collection, query, where, getDocs, getDoc, writeBatch } from 'firebase/firestore'
 import { storage, db } from './firebase'
 import { Photo } from '../../../packages/lib/src/talent'
 
@@ -28,6 +21,35 @@ export class PhotoService {
     const extension = originalName.split('.').pop()?.toLowerCase() || 'jpg'
     const sanitizedName = originalName.replace(/[^a-zA-Z0-9]/g, '_')
     return `${talentId}/${timestamp}_${sanitizedName}.${extension}`
+  }
+
+  // List photos for a talent, sorted by order then uploadedAt desc
+  static async getPhotos(talentId: string): Promise<Photo[]> {
+    try {
+      const q = query(collection(db, 'talent_profiles', talentId, 'photos'))
+      const snap = await getDocs(q)
+      const photos: Photo[] = []
+      snap.forEach(docSnap => {
+        const data: any = docSnap.data()
+        photos.push({
+          ...data,
+          id: docSnap.id,
+          uploadedAt: data.uploadedAt?.toDate?.(),
+          capturedAt: data.capturedAt?.toDate?.(),
+        } as Photo)
+      })
+      return photos.sort((a,b)=>{
+        const ao = a.order ?? Number.MAX_SAFE_INTEGER
+        const bo = b.order ?? Number.MAX_SAFE_INTEGER
+        if (ao !== bo) return ao - bo
+        const au = a.uploadedAt?.getTime() ?? 0
+        const bu = b.uploadedAt?.getTime() ?? 0
+        return bu - au
+      })
+    } catch (error) {
+      console.error('Error getting photos:', error)
+      throw new Error('Failed to get photos')
+    }
   }
 
   // Validate file type and size
@@ -76,25 +98,29 @@ export class PhotoService {
       const fileName = this.generateFileName(file.name, talentId)
       const storageRef = ref(storage, `photos/${fileName}`)
 
-      // Upload file with progress tracking
-      const uploadTask = uploadBytes(storageRef, file)
+      // Upload file with progress tracking (resumable)
+      const uploadTask = uploadBytesResumable(storageRef, file)
 
-      // Track upload progress
       if (onProgress) {
-        const unsubscribe = uploadTask.on('state_changed',
-          (snapshot: UploadTaskSnapshot) => {
-            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
-            onProgress({
-              bytesTransferred: snapshot.bytesTransferred,
-              totalBytes: snapshot.totalBytes,
-              progress,
-            })
-          }
-        )
+        uploadTask.on('state_changed', (snapshot: UploadTaskSnapshot) => {
+          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
+          onProgress({
+            bytesTransferred: snapshot.bytesTransferred,
+            totalBytes: snapshot.totalBytes,
+            progress,
+          })
+        })
       }
 
       // Wait for upload to complete
-      const snapshot = await uploadTask
+      const snapshot: UploadTaskSnapshot = await new Promise((resolve, reject) => {
+        uploadTask.on(
+          'state_changed',
+          undefined,
+          (err) => reject(err),
+          () => resolve(uploadTask.snapshot as UploadTaskSnapshot)
+        )
+      })
       const downloadURL = await getDownloadURL(snapshot.ref)
 
       // Create photo document in Firestore
@@ -103,6 +129,7 @@ export class PhotoService {
         path: snapshot.ref.fullPath,
         kind,
         isPrimary,
+        order: Date.now(),
         aiTags: [],
         moderation: {
           status: 'pending',
@@ -118,6 +145,23 @@ export class PhotoService {
       const photo: Photo = {
         ...photoData,
         id: docRef.id,
+      }
+
+      // If this upload is flagged as primary, update denormalized fields and unset others
+      if (isPrimary) {
+        try {
+          const photosRef = collection(db, 'talent_profiles', talentId, 'photos')
+          const snap = await getDocs(photosRef)
+          const batch = writeBatch(db)
+          snap.docs.forEach(d => {
+            const pRef = doc(db, 'talent_profiles', talentId, 'photos', d.id)
+            batch.update(pRef, { isPrimary: d.id === docRef.id })
+          })
+          batch.update(doc(db, 'talent_profiles', talentId), { primaryPhotoId: docRef.id, primaryPhotoPath: photoData.path, updatedAt: new Date() })
+          await batch.commit()
+        } catch (e) {
+          console.warn('Failed to update primary photo after upload:', e)
+        }
       }
 
       return {
@@ -144,12 +188,22 @@ export class PhotoService {
       const photosSnapshot = await getDocs(photosRef)
 
       // Update all photos to set isPrimary = false, then set the selected one to true
-      const batch = db.batch()
+      const batch = writeBatch(db)
 
       photosSnapshot.docs.forEach((photoDoc) => {
         const photoRef = doc(db, 'talent_profiles', talentId, 'photos', photoDoc.id)
         batch.update(photoRef, { isPrimary: photoDoc.id === photoId })
       })
+
+      // Update denormalized primaryPhotoPath on talent
+      const selected = photosSnapshot.docs.find(d => d.id === photoId)
+      const selectedPath = selected?.data()?.path || null
+      const talentRef = doc(db, 'talent_profiles', talentId)
+      if (selectedPath) {
+        batch.update(talentRef, { primaryPhotoId: photoId, primaryPhotoPath: selectedPath, updatedAt: new Date() })
+      } else {
+        batch.update(talentRef, { primaryPhotoId: photoId, updatedAt: new Date() })
+      }
 
       await batch.commit()
     } catch (error) {
@@ -171,11 +225,13 @@ export class PhotoService {
         throw new Error('Unauthorized to modify this talent profile')
       }
 
-      // For now, we'll just update the order in the UI
-      // In a real implementation, you might want to store order in Firestore
-      // or use the uploadedAt timestamp for ordering
-
-      console.log('Reordering photos:', photoIds)
+      // Persist order indexes to Firestore
+      const batch = writeBatch(db)
+      photoIds.forEach((pid, index) => {
+        const photoRef = doc(db, 'talent_profiles', talentId, 'photos', pid)
+        batch.update(photoRef, { order: index })
+      })
+      await batch.commit()
     } catch (error) {
       console.error('Error reordering photos:', error)
       throw new Error('Failed to reorder photos')
@@ -209,6 +265,22 @@ export class PhotoService {
 
       // Delete from Firestore
       await deleteDoc(photoRef)
+
+      // If deleted photo was primary, set a new one or clear denormalized fields
+      if (photoData?.isPrimary) {
+        const photosRef = collection(db, 'talent_profiles', talentId, 'photos')
+        const remainingSnap = await getDocs(photosRef)
+        const talentRef = doc(db, 'talent_profiles', talentId)
+        if (remainingSnap.docs.length > 0) {
+          const next = remainingSnap.docs[0]
+          const batch = writeBatch(db)
+          batch.update(talentRef, { primaryPhotoId: next.id, primaryPhotoPath: next.data().path, updatedAt: new Date() })
+          batch.update(doc(db, 'talent_profiles', talentId, 'photos', next.id), { isPrimary: true })
+          await batch.commit()
+        } else {
+          await updateDoc(talentRef, { primaryPhotoId: null, primaryPhotoPath: null as any, updatedAt: new Date() })
+        }
+      }
     } catch (error) {
       console.error('Error deleting photo:', error)
       throw new Error('Failed to delete photo')

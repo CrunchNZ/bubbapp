@@ -11,9 +11,9 @@ service cloud.firestore {
     }
 
     match /talent_profiles/{tid} {
-      allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.ownerUserId));
-      allow create: if signedIn() && request.auth.uid == resource.data.ownerUserId;
-      allow update: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId) && resource.data.status != 'archived');
+      allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && (isOwner(resource.data.ownerUserId) || request.auth.uid == resource.data.guardianUserId));
+      allow create: if signedIn() && (request.auth.uid == request.resource.data.ownerUserId || request.auth.uid == request.resource.data.guardianUserId);
+      allow update: if hasRole('admin') || (signedIn() && ((isOwner(resource.data.ownerUserId) || request.auth.uid == resource.data.guardianUserId) && resource.data.status != 'archived'));
       allow delete: if hasRole('admin') || (signedIn() && isOwner(resource.data.ownerUserId) && resource.data.status == 'draft');
 
       match /photos/{pid} {
@@ -56,9 +56,9 @@ service cloud.firestore {
     }
 
     match /bookings/{bid} {
-      allow read: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.createdBy));
+      allow read: if hasRole('admin') || hasRole('agent') || hasRole('photographer') || (signedIn() && isOwner(resource.data.createdBy));
       allow create: if signedIn();
-      allow update: if hasRole('admin') || hasRole('agent') || (signedIn() && isOwner(resource.data.createdBy));
+      allow update: if hasRole('admin') || hasRole('agent') || hasRole('photographer') || (signedIn() && isOwner(resource.data.createdBy));
     }
 
     match /invoices/{inv} {

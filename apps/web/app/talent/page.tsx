@@ -1,26 +1,138 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { SearchBar } from '../../components/search/SearchBar'
 import { TalentCard } from '../../components/talent/TalentCard'
+import { Filters } from '../../components/search/Filters'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { RequireAuth } from '../../components/auth-guard'
 import { useAuth } from '../../lib/auth-context'
+import { TalentService } from '../../lib/talent-service'
+import { PhotoService } from '../../lib/photo-service'
 
-const MOCK_TALENT = Array.from({length: 12}).map((_,i)=>({
-  id: `t_${i+1}`,
-  name: ['Ava','Lucas','Mia','Leo','Isla','Noah','Zoe','Liam','Ruby','Max','Evie','Finn'][i],
-  age: 18+i%4,
-  eyeColor: ['blue','green','brown'][i%3],
-  heightCm: 160 + (i*3)%20,
-  photoUrl: `https://picsum.photos/seed/${i+1}/400/500`
-}))
+type Row = any
 
 export default function TalentPage(){
   const [query, setQuery] = useState('')
-  const [isLoading] = useState(false)
-  const [error] = useState<string | null>(null)
+  const [rows, setRows] = useState<Row[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const { user } = useAuth()
+  const [gender, setGender] = useState('')
+  const [eyeColor, setEyeColor] = useState('')
+  const [hairColor, setHairColor] = useState('')
+  const [minAge, setMinAge] = useState('')
+  const [maxAge, setMaxAge] = useState('')
+  const [minHeight, setMinHeight] = useState('')
+  const [maxHeight, setMaxHeight] = useState('')
+  const [accents, setAccents] = useState('')
+  const [skills, setSkills] = useState('')
+  const [cursor, setCursor] = useState<any>(null)
+  const router = useRouter()
+  const params = useSearchParams()
+
+  useEffect(() => {
+    const run = async () => {
+      setIsLoading(true); setError(null)
+      try{
+        // seed from URL on first load
+        const qParam = params.get('q') || ''
+        const g = params.get('gender') || ''
+        const ec = params.get('eyeColor') || ''
+        const hc = params.get('hairColor') || ''
+        const mia = params.get('minAge') || ''
+        const mxa = params.get('maxAge') || ''
+        const mih = params.get('minHeight') || ''
+        const mxh = params.get('maxHeight') || ''
+        const ac = params.get('accents') || ''
+        const sk = params.get('skills') || ''
+        setQuery(qParam); setGender(g); setEyeColor(ec); setHairColor(hc); setMinAge(mia); setMaxAge(mxa); setMinHeight(mih); setMaxHeight(mxh); setAccents(ac); setSkills(sk)
+
+        const filter: any = { status: 'approved', limit: 24, offset: 0 }
+        if (g) filter.gender = g
+        if (ec) filter.eyeColor = ec
+        if (hc) filter.hairColor = hc
+        if (mia) filter.minAge = Number(mia)
+        if (mxa) filter.maxAge = Number(mxa)
+        if (mih) filter.minHeight = Number(mih)
+        if (mxh) filter.maxHeight = Number(mxh)
+        if (ac) filter.accents = ac.split(',').map(s=>s.trim()).filter(Boolean)
+        if (sk) filter.skills = sk.split(',').map(s=>s.trim()).filter(Boolean)
+        const { talents } = await TalentService.searchTalents(filter)
+        const withThumbs = talents.map(t => ({
+          ...t,
+          photoUrl: t.primaryPhotoPath ? PhotoService.getResizedImageURL(t.primaryPhotoPath, '640') : undefined,
+        }))
+        setRows(withThumbs)
+      } catch(e:any){ setError(e?.message || 'Failed to load talent') }
+      finally { setIsLoading(false) }
+    }
+    run()
+  }, [])
+
+  const applyFilters = async () => {
+    setIsLoading(true); setError(null)
+    try{
+      // naive parse: if query matches N-N assume age range; otherwise pass eye color/gender via quick tokens
+      const ageMatch = query.match(/(\d{1,2})-(\d{1,2})/)
+      const filter: any = { status: 'approved', limit: 24, offset: 0 }
+      if (ageMatch) { filter.minAge = Number(ageMatch[1]); filter.maxAge = Number(ageMatch[2]) }
+      if (/\bblue\b/i.test(query)) filter.eyeColor = 'blue'
+      if (/\bgreen\b/i.test(query)) filter.eyeColor = 'green'
+      if (/\bbrown\b/i.test(query)) filter.eyeColor = 'brown'
+      if (/\bmale\b/i.test(query)) filter.gender = 'male'
+      if (/\bfemale\b/i.test(query)) filter.gender = 'female'
+      if (gender) filter.gender = gender
+      if (eyeColor) filter.eyeColor = eyeColor
+      if (hairColor) filter.hairColor = hairColor
+      if (minAge) filter.minAge = Number(minAge)
+      if (maxAge) filter.maxAge = Number(maxAge)
+      if (minHeight) filter.minHeight = Number(minHeight)
+      if (maxHeight) filter.maxHeight = Number(maxHeight)
+      if (accents) filter.accents = accents.split(',').map(s=>s.trim()).filter(Boolean)
+      if (skills) filter.skills = skills.split(',').map(s=>s.trim()).filter(Boolean)
+      // write filters to URL
+      const sp = new URLSearchParams()
+      if (query) sp.set('q', query)
+      if (gender) sp.set('gender', gender)
+      if (eyeColor) sp.set('eyeColor', eyeColor)
+      if (hairColor) sp.set('hairColor', hairColor)
+      if (minAge) sp.set('minAge', minAge)
+      if (maxAge) sp.set('maxAge', maxAge)
+      if (minHeight) sp.set('minHeight', minHeight)
+      if (maxHeight) sp.set('maxHeight', maxHeight)
+      if (accents) sp.set('accents', accents)
+      if (skills) sp.set('skills', skills)
+      router.replace(`/talent?${sp.toString()}`)
+      const { talents, nextCursor } = await TalentService.searchTalents(filter)
+      const withThumbs = talents.map(t => ({
+        ...t,
+        photoUrl: t.primaryPhotoPath ? PhotoService.getResizedImageURL(t.primaryPhotoPath, '640') : undefined,
+      }))
+      setRows(withThumbs)
+      setCursor(nextCursor || null)
+    } catch(e:any){ setError(e?.message || 'Failed to apply filters') }
+    finally { setIsLoading(false) }
+  }
+
+  const loadMore = async () => {
+    setIsLoading(true)
+    try{
+      const filter: any = { status: 'approved', limit: 24, offset: 0, cursor }
+      if (gender) filter.gender = gender
+      if (eyeColor) filter.eyeColor = eyeColor
+      if (minAge) filter.minAge = Number(minAge)
+      if (maxAge) filter.maxAge = Number(maxAge)
+      const { talents, nextCursor } = await TalentService.searchTalents(filter)
+      const withThumbs = talents.map(t => ({
+        ...t,
+        photoUrl: t.primaryPhotoPath ? PhotoService.getResizedImageURL(t.primaryPhotoPath, '640') : undefined,
+      }))
+      setRows(prev => [...prev, ...withThumbs])
+      setCursor(nextCursor || null)
+    } finally { setIsLoading(false) }
+  }
 
   return (
     <RequireAuth>
@@ -49,8 +161,53 @@ export default function TalentPage(){
           <SearchBar
             value={query}
             onChange={setQuery}
-            onSubmit={()=>{}}
+            onSubmit={applyFilters}
             placeholder="18-21 European blue eyes American accent"
+          />
+        </div>
+        <div className="mb-4 flex flex-wrap gap-2 text-sm">
+          {query && (
+            <button onClick={()=>{ setQuery(''); applyFilters() }} className="px-2 py-1 rounded bg-neutral-100">
+              q: {query} ×
+            </button>
+          )}
+          {[gender && `gender:${gender}`, eyeColor && `eye:${eyeColor}`, hairColor && `hair:${hairColor}`, minAge && `minAge:${minAge}`, maxAge && `maxAge:${maxAge}`, minHeight && `minH:${minHeight}`, maxHeight && `maxH:${maxHeight}`].filter(Boolean).map((chip: any) => (
+            <span key={chip} className="px-2 py-1 rounded bg-neutral-100">{chip}</span>
+          ))}
+          {accents && accents.split(',').filter(Boolean).map(a => (
+            <span key={`acc-${a}`} className="px-2 py-1 rounded bg-neutral-100">accent:{a}</span>
+          ))}
+          {skills && skills.split(',').filter(Boolean).map(s => (
+            <span key={`sk-${s}`} className="px-2 py-1 rounded bg-neutral-100">skill:{s}</span>
+          ))}
+          {(gender||eyeColor||hairColor||minAge||maxAge||minHeight||maxHeight||accents||skills||query) && (
+            <button
+              onClick={()=>{ setQuery(''); setGender(''); setEyeColor(''); setHairColor(''); setMinAge(''); setMaxAge(''); setMinHeight(''); setMaxHeight(''); setAccents(''); setSkills(''); applyFilters() }}
+              className="ml-auto px-3 py-1 border rounded"
+            >Clear All</button>
+          )}
+        </div>
+        <div className="mb-6">
+          <Filters
+            gender={gender}
+            setGender={setGender}
+            eyeColor={eyeColor}
+            setEyeColor={setEyeColor}
+            hairColor={hairColor}
+            setHairColor={setHairColor}
+            minAge={minAge}
+            setMinAge={setMinAge}
+            maxAge={maxAge}
+            setMaxAge={setMaxAge}
+            minHeight={minHeight}
+            setMinHeight={setMinHeight}
+            maxHeight={maxHeight}
+            setMaxHeight={setMaxHeight}
+            accents={accents}
+            setAccents={setAccents}
+            skills={skills}
+            setSkills={setSkills}
+            onApply={applyFilters}
           />
         </div>
 
@@ -70,7 +227,7 @@ export default function TalentPage(){
               </div>
             ))}
           </div>
-        ) : MOCK_TALENT.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="text-center py-12">
             <div className="w-16 h-16 mx-auto mb-4 bg-neutral-100 rounded-full flex items-center justify-center">
               <svg className="w-8 h-8 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -82,7 +239,7 @@ export default function TalentPage(){
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {MOCK_TALENT.map((t, idx) => (
+            {rows.map((t, idx) => (
               <motion.div
                 key={t.id}
                 initial={{opacity:0, y:6}}
@@ -94,6 +251,11 @@ export default function TalentPage(){
                 </Link>
               </motion.div>
             ))}
+            {cursor && (
+              <div className="col-span-full text-center mt-4">
+                <button onClick={loadMore} className="px-4 py-2 border rounded-lg hover:bg-neutral-50">Load More</button>
+              </div>
+            )}
           </div>
         )}
       </main>

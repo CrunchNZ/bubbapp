@@ -11,6 +11,16 @@
     "esModuleInterop": true
   },
   "include": [
-    "src"
+    "src/index.ts",
+    "src/auth.ts",
+    "src/talent.ts",
+    "src/photos.ts",
+    "src/pdf.ts",
+    "src/booking.ts",
+    "src/lightbox.ts"
+    ,"src/notifications.ts"
+  ],
+  "exclude": [
+    "src/vision.ts"
   ]
 }

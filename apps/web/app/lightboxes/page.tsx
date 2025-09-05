@@ -1,18 +1,38 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { RequireAuth } from '../../components/auth-guard'
 import { useAuth } from '../../lib/auth-context'
-
-const MOCK_LIGHTBOXES = [
-  {id:'lb_1', name:'Role A — Teens', count:12, createdAt: '2024-01-15'},
-  {id:'lb_2', name:'Role B — Parents', count:8, createdAt: '2024-01-10'},
-]
+import { listLightboxes, createLightbox } from '../../lib/lightbox-service'
 
 export default function Lightboxes(){
   const { user } = useAuth()
-  const [isLoading] = useState(false)
-  const [error] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [rows, setRows] = useState<any[]>([])
+  const [name, setName] = useState('')
+
+  const load = async () => {
+    if (!user) return
+    setIsLoading(true); setError(null)
+    try{
+      const data = await listLightboxes(user.uid)
+      setRows(data)
+    } catch(e:any){ setError(e?.message || 'Failed to load lightboxes') }
+    finally { setIsLoading(false) }
+  }
+
+  useEffect(()=>{ load() }, [user?.uid])
+
+  const create = async () => {
+    if (!user || !name.trim()) return
+    setError(null)
+    try{
+      await createLightbox(name.trim(), user.uid)
+      setName('')
+      await load()
+    } catch(e:any){ setError(e?.message || 'Failed to create lightbox') }
+  }
 
   return (
     <RequireAuth>
@@ -30,6 +50,14 @@ export default function Lightboxes(){
           </div>
         )}
 
+        <div className="mb-6 bg-white border rounded-2xl p-4">
+          <h2 className="font-medium mb-2">Create Lightbox</h2>
+          <div className="flex gap-2">
+            <input value={name} onChange={e=>setName(e.target.value)} placeholder="Name" className="border rounded-lg px-3 py-2 flex-1" />
+            <button onClick={create} className="px-3 py-2 border rounded-lg hover:bg-neutral-50">Create</button>
+          </div>
+        </div>
+
         {isLoading ? (
           <div className="grid sm:grid-cols-2 gap-6">
             {Array.from({length: 4}).map((_, i) => (
@@ -39,7 +67,7 @@ export default function Lightboxes(){
               </div>
             ))}
           </div>
-        ) : MOCK_LIGHTBOXES.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="text-center py-12">
             <div className="w-16 h-16 mx-auto mb-4 bg-neutral-100 rounded-full flex items-center justify-center">
               <svg className="w-8 h-8 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -51,7 +79,7 @@ export default function Lightboxes(){
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 gap-6">
-            {MOCK_LIGHTBOXES.map(lb => (
+            {rows.map(lb => (
               <Link
                 key={lb.id}
                 href={`/lightboxes/${lb.id}`}
@@ -65,8 +93,8 @@ export default function Lightboxes(){
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
                 </div>
-                <p className="text-neutral-600 mb-3">{lb.count} talents</p>
-                <p className="text-xs text-neutral-400">Created {lb.createdAt}</p>
+                <p className="text-neutral-600 mb-3">Created by you</p>
+                <p className="text-xs text-neutral-400">{lb.createdAt ? lb.createdAt.toLocaleDateString() : ''}</p>
               </Link>
             ))}
           </div>

@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import { useAuth } from '../../../lib/auth-context'
@@ -19,14 +18,14 @@ export default function CreateTalentPage() {
   const [error, setError] = useState<string | null>(null)
   const [photos, setPhotos] = useState<any[]>([])
   const [currentStep, setCurrentStep] = useState<'profile' | 'photos'>('profile')
+  const [createdTalentId, setCreatedTalentId] = useState<string | null>(null)
 
   const {
     register,
     handleSubmit,
     formState: { errors },
     watch,
-  } = useForm<CreateTalentInput>({
-    resolver: zodResolver(createTalentSchema),
+  } = useForm<any>({
     defaultValues: {
       gender: 'female',
       demographics: [],
@@ -51,8 +50,17 @@ export default function CreateTalentPage() {
     setError(null)
 
     try {
+      // Validate client-side with Zod (manual to avoid heavy TS resolver types)
+      const parsed = createTalentSchema.safeParse(data as any)
+      if (!parsed.success) {
+        const msg = parsed.error.issues?.[0]?.message || 'Validation failed'
+        setError(msg)
+        return
+      }
+      // Create draft profile and keep the ID
       const talentId = await TalentService.createTalent(user.uid, data)
-      router.push(`/talent/${talentId}`)
+      setCreatedTalentId(talentId)
+      setCurrentStep('photos')
     } catch (error) {
       console.error('Error creating talent:', error)
       setError('Failed to create talent profile. Please try again.')
@@ -67,7 +75,7 @@ export default function CreateTalentPage() {
     <RequireAuth>
       <main className="min-h-screen bg-neutral-50 py-8">
         <div className="max-w-2xl mx-auto px-6">
-                  <div className="mb-8">
+          <div className="mb-8">
           <Link
             href="/talent"
             className="inline-flex items-center text-sm text-neutral-600 hover:text-neutral-800 mb-4"
@@ -111,11 +119,11 @@ export default function CreateTalentPage() {
           </div>
         </div>
 
-                  <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-white rounded-2xl shadow-sm border border-neutral-200 p-8 space-y-6"
-        >
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-white rounded-2xl shadow-sm border border-neutral-200 p-8 space-y-6"
+          >
           {currentStep === 'profile' ? (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {error && (
@@ -141,7 +149,7 @@ export default function CreateTalentPage() {
                   />
                   {errors.legalName && (
                     <p className="mt-1 text-sm text-red-600" role="alert">
-                      {errors.legalName.message}
+                      {String((errors as any).legalName?.message || '')}
                     </p>
                   )}
                 </div>
@@ -158,7 +166,7 @@ export default function CreateTalentPage() {
                   />
                   {errors.stageName && (
                     <p className="mt-1 text-sm text-red-600" role="alert">
-                      {errors.stageName.message}
+                      {String((errors as any).stageName?.message || '')}
                     </p>
                   )}
                 </div>
@@ -176,7 +184,7 @@ export default function CreateTalentPage() {
                 />
                 {errors.dob && (
                   <p className="mt-1 text-sm text-red-600" role="alert">
-                    {errors.dob.message}
+                    {String((errors as any).dob?.message || '')}
                   </p>
                 )}
               </div>
@@ -206,6 +214,29 @@ export default function CreateTalentPage() {
                   />
                 </div>
               )}
+
+              {/* Demographics */}
+              <div>
+                <span className="block text-sm font-medium text-neutral-700 mb-2">Demographics *</span>
+                <div className="flex flex-wrap gap-3">
+                  {['European','Maori','Pacific Islander','Asian','African','Middle Eastern','Latin American','Other'].map(opt => (
+                    <label key={opt} className="inline-flex items-center gap-2 text-sm text-neutral-700">
+                      <input
+                        type="checkbox"
+                        value={opt}
+                        {...register('demographics')}
+                        className="rounded border-neutral-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      {opt}
+                    </label>
+                  ))}
+                </div>
+                {errors.demographics && (
+                  <p className="mt-1 text-sm text-red-600" role="alert">
+                    {String((errors as any).demographics?.message || '')}
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Physical Attributes */}
@@ -335,7 +366,7 @@ export default function CreateTalentPage() {
                 disabled={isLoading}
                 className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
               >
-                {isLoading ? 'Creating Profile...' : 'Create Talent Profile'}
+                {isLoading ? 'Saving Draft...' : 'Save & Continue to Photos'}
               </button>
             </div>
           </form>
@@ -346,12 +377,20 @@ export default function CreateTalentPage() {
                 <p className="text-neutral-600 mb-4">
                   Upload photos for your talent profile. You can set a primary photo and reorder them.
                 </p>
-                <PhotoManager
-                  talentId="temp" // Will be replaced with actual ID after creation
-                  userId={user?.uid || ''}
-                  onPhotosChange={setPhotos}
-                  isEditable={true}
-                />
+                {createdTalentId ? (
+                  <PhotoManager
+                    talentId={createdTalentId}
+                    userId={user?.uid || ''}
+                    onPhotosChange={setPhotos}
+                    isEditable={true}
+                  />
+                ) : (
+                  <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                    <p className="text-yellow-800 text-sm">
+                      Save the profile details first to unlock photo uploads.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="pt-6 border-t border-neutral-200">
@@ -362,8 +401,9 @@ export default function CreateTalentPage() {
                   Back to Profile
                 </button>
                 <button
-                  onClick={() => router.push('/talent')}
-                  className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                  onClick={() => createdTalentId ? router.push(`/talent/${createdTalentId}`) : router.push('/talent')}
+                  className="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
+                  disabled={!createdTalentId}
                 >
                   Finish Setup
                 </button>
@@ -371,7 +411,8 @@ export default function CreateTalentPage() {
             </div>
           )}
         </motion.div>
-      </main>
-    </RequireAuth>
-  )
-}
+        </div>
+        </main>
+      </RequireAuth>
+    )
+  }
