@@ -1,0 +1,42 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function hasRole(r) { return request.auth.token[r] == true; }
+    function isOwner(uid) { return request.auth.uid == uid; }
+
+    // Public read access for profile photos and headshots
+    match /talent/{talentId}/{allPaths=**} {
+      allow read: if true; // Public access for browsing
+      allow create: if signedIn() && (hasRole('admin') || hasRole('agent') || hasRole('photographer'));
+      allow update, delete: if hasRole('admin') || hasRole('agent');
+    }
+
+    // Campaign documents and assets
+    match /campaigns/{campaignId}/{allPaths=**} {
+      allow read: if signedIn() && (hasRole('admin') || hasRole('agent') || hasRole('photographer'));
+      allow write: if hasRole('admin') || hasRole('agent');
+    }
+
+    // Lightbox assets
+    match /lightboxes/{lightboxId}/{allPaths=**} {
+      allow read: if signedIn() && (hasRole('admin') || hasRole('agent'));
+      allow write: if hasRole('admin') || hasRole('agent');
+    }
+
+    // Temporary uploads (for processing)
+    match /temp/{userId}/{allPaths=**} {
+      allow read, write: if signedIn() && isOwner(userId);
+    }
+
+    // Invoice and billing documents
+    match /invoices/{allPaths=**} {
+      allow read, write: if hasRole('admin') || hasRole('accounts');
+    }
+
+    // PDF generation temp files
+    match /pdfs/{allPaths=**} {
+      allow read, write: if hasRole('admin') || hasRole('agent');
+    }
+  }
+}
