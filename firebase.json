@@ -28,11 +28,17 @@
     }
   },
   "firestore": {
+    "database": "(default)",
+    "location": "australia-southeast1",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "functions": {
-    "source": "functions"
+    "source": "functions",
+    "codebase": "default"
   },
   "extensions": {
     "firestore-resize-images": {
