@@ -5,12 +5,13 @@ import { photoCreated, photoUpdated, photoDeleted } from './photos'
 import { linkGuardian, unlinkGuardian } from './guardian'
 import { onCall } from 'firebase-functions/v2/https'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
-import { onPdfJobCreated } from './pdf'
-import { getSharedLightbox } from './lightbox'
+// import { onPdfJobCreated } from './pdf'
+// import { getSharedLightbox } from './lightbox'
 import { createBookingSecure } from './booking'
 import { generateScheduleSlots } from './booking'
-import { approveTalent, rejectTalent, getPendingApprovals, bulkApproveTalents } from './talent'
-import { onAvailabilityCreated, onBookingCreatedEmail } from './notifications'
+// import { approveTalent, rejectTalent, getPendingApprovals, bulkApproveTalents } from './talent'
+// import { onAvailabilityCreated, onBookingCreatedEmail } from './notifications'
+import { devElevateSelf, devCreateDemoUser } from './dev'
 // (onCall already imported above)
 
 admin.initializeApp()
@@ -19,7 +20,7 @@ admin.initializeApp()
 export { setUserRole, getUserRoles, getUserByEmailRoles, seedDefaultUserRole }
 
 // Export talent functions
-export { approveTalent, rejectTalent, getPendingApprovals, bulkApproveTalents }
+// export { approveTalent, rejectTalent, getPendingApprovals, bulkApproveTalents }
 
 // Vision functions temporarily disabled in this build; add back when dependency is configured
 
@@ -48,12 +49,13 @@ export const queueLightboxPdf = onCall({ region: 'us-central1' }, async (request
 })
 
 // Export PDF job trigger
-export { onPdfJobCreated }
-export { getSharedLightbox }
+// export { onPdfJobCreated }
+// export { getSharedLightbox }
 export { createBookingSecure }
 export { generateScheduleSlots }
-export { onAvailabilityCreated }
-export { onBookingCreatedEmail }
+// export { onAvailabilityCreated }
+// export { onBookingCreatedEmail }
+export { devElevateSelf, devCreateDemoUser }
 
 // Queue Invoice PDF job
 export const queueInvoicePdf = onCall({ region: 'us-central1' }, async (request) => {

@@ -1,9 +1,8 @@
 import { onCall } from 'firebase-functions/v2/https'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 
-const db = getFirestore()
-
 export const createBookingSecure = onCall({ region: 'us-central1' }, async (request) => {
+  const db = getFirestore()
   const { scheduleId, slot, slotId } = (request.data || {}) as { scheduleId: string; slot?: string; slotId?: string }
   if (!request.auth) throw new Error('Unauthorized')
   if (!scheduleId || (!slot && !slotId)) throw new Error('Missing scheduleId/slot')
@@ -47,6 +46,7 @@ export const createBookingSecure = onCall({ region: 'us-central1' }, async (requ
 })
 
 export const generateScheduleSlots = onCall({ region: 'us-central1' }, async (request) => {
+  const db = getFirestore()
   if (!request.auth) throw new Error('Unauthorized')
   const claims = request.auth.token as any
   const allowed = claims.admin || claims.agent || claims.photographer

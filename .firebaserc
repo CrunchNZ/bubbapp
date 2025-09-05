@@ -2,6 +2,7 @@
   "projects": {
     "dev": "bbgapp-dev",
     "stage": "bbgapp-stage",
-    "prod": "bbgapp-prod"
+    "prod": "bbgapp-prod",
+    "default": "bbgapp-dev"
   }
 }

@@ -1,10 +1,9 @@
 import { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } from 'firebase-functions/v2/firestore'
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore'
 
-const db = getFirestore()
-
 // Helper to set a specific photo as primary and update denormalized fields
 async function setPrimary(talentId: string, photoId: string, path: string) {
+  const db = getFirestore()
   const batch = db.batch()
   const photosCol = db.collection('talent_profiles').doc(talentId).collection('photos')
   const photosSnap = await photosCol.get()
@@ -22,6 +21,7 @@ async function setPrimary(talentId: string, photoId: string, path: string) {
 
 // Pick the first available photo and set as primary, or clear
 async function ensurePrimaryAfterDeletion(talentId: string) {
+  const db = getFirestore()
   const photosCol = db.collection('talent_profiles').doc(talentId).collection('photos')
   const snap = await photosCol.limit(1).get()
   const talentRef = db.collection('talent_profiles').doc(talentId)
@@ -39,6 +39,7 @@ export const photoCreated = onDocumentCreated(
     document: 'talent_profiles/{talentId}/photos/{photoId}',
   },
   async (event) => {
+    const db = getFirestore()
     const { talentId, photoId } = event.params
     const data = event.data?.data()
     if (!data) return
@@ -60,6 +61,7 @@ export const photoUpdated = onDocumentUpdated(
     document: 'talent_profiles/{talentId}/photos/{photoId}',
   },
   async (event) => {
+    const db = getFirestore()
     const { talentId, photoId } = event.params
     const before = event.data?.before.data()
     const after = event.data?.after.data()
@@ -78,6 +80,7 @@ export const photoDeleted = onDocumentDeleted(
     document: 'talent_profiles/{talentId}/photos/{photoId}',
   },
   async (event) => {
+    const db = getFirestore()
     const { talentId } = event.params
     const data = event.data?.data()
     if (!data) return

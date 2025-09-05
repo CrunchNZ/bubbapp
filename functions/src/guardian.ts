@@ -2,14 +2,13 @@ import { onCall } from 'firebase-functions/v2/https'
 import { getFirestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 
-const db = getFirestore()
-
 export const linkGuardian = onCall(
   { region: 'us-central1', memory: '256MiB', timeoutSeconds: 60 },
   async (request) => {
     if (!request.auth) throw new Error('Unauthorized')
     const { talentId } = z.object({ talentId: z.string().min(1) }).parse(request.data)
 
+    const db = getFirestore()
     const talentRef = db.collection('talent_profiles').doc(talentId)
     const snap = await talentRef.get()
     if (!snap.exists) throw new Error('Talent not found')
@@ -37,6 +36,7 @@ export const unlinkGuardian = onCall(
   async (request) => {
     if (!request.auth) throw new Error('Unauthorized')
     const { talentId } = z.object({ talentId: z.string().min(1) }).parse(request.data)
+    const db = getFirestore()
     const talentRef = db.collection('talent_profiles').doc(talentId)
     const snap = await talentRef.get()
     if (!snap.exists) throw new Error('Talent not found')
